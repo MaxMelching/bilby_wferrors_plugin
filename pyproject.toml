@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+# name = "bilby-wferrors-plugin"
+name = "bilby_wferrors_plugin"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = [
+    "bilby",
+    "numpy",
+    "scipy",
+]
+
+# [tool.setuptools]
+# py-modules = ["wferrors"]
+
+[tool.setuptools.packages.find]
+# where = ["."]
+where = ["bilby_wferrors_plugin"]
