@@ -357,7 +357,7 @@ def _gwsignal_black_hole_with_amplitude_phase_modification_base(
     return modifier.apply(h["plus"], h["cross"])
 
 
-def _lal_binary_black_hole_with_amplitude_phase_modification_base(
+def _base_lal_binary_black_hole_with_amplitude_phase_modification(
         frequency_array, mass_1, mass_2, luminosity_distance, a_1, tilt_1,
         phi_12, a_2, tilt_2, phi_jl, theta_jn, phase, **kwargs):
     """ A Binary Black Hole waveform model using lalsimulation
@@ -469,3 +469,89 @@ def _lal_binary_black_hole_with_amplitude_phase_modification_base(
     modifier = WFErrorModifierFD(modifier_kwargs)
 
     return modifier.apply(h["plus"], h["cross"])
+
+
+def _make_nodal_waveform(base_fn, n_nodes):
+    node_params = [f"wferror_amplitude_{i}" for i in range(n_nodes)]
+    node_params += [f"wferror_phase_{i}" for i in range(n_nodes)]
+    sig = r"{" + ", ".join(f"\"{p}\": {p}" for p in node_params) + r"}"
+    collect = f"{', '.join(node_params)}"
+    func_name = f"_nodal_waveform_{n_nodes}_nodes"
+
+    code = f"""
+def {func_name}(frequency_array, mass_1, mass_2, luminosity_distance,
+             a_1, tilt_1, phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
+             {collect}, **kwargs):
+    kwargs |= {sig}
+    return base_fn(frequency_array, mass_1, mass_2, luminosity_distance,
+                   a_1, tilt_1, phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
+                   **kwargs)
+"""
+    ns = {'base_fn': base_fn}
+    exec(code, ns)
+    func = ns[func_name]
+    # -- Some things to make pickling work
+    func.__module__ = __name__
+    func.__qualname__ = func_name
+    globals()[func_name] = func
+    return func
+
+
+# -- LAL
+def lal_binary_black_hole_with_amplitude_phase_modification_single_delta(
+        frequency_array, mass_1, mass_2, luminosity_distance, a_1, tilt_1,
+        phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
+        delta_phase, delta_amplitude, **kwargs,
+    ):
+    return _base_lal_binary_black_hole_with_amplitude_phase_modification(
+        frequency_array, mass_1, mass_2, luminosity_distance, a_1, tilt_1,
+        phi_12, a_2, tilt_2, phi_jl, theta_jn, phase, delta_phase=delta_phase,
+        delta_amplitude=delta_amplitude, **kwargs)
+
+lal_binary_black_hole_with_amplitude_phase_modification_1_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=1)
+lal_binary_black_hole_with_amplitude_phase_modification_2_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=2)
+lal_binary_black_hole_with_amplitude_phase_modification_3_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=3)
+lal_binary_black_hole_with_amplitude_phase_modification_4_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=4)
+lal_binary_black_hole_with_amplitude_phase_modification_5_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=5)
+lal_binary_black_hole_with_amplitude_phase_modification_6_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=6)
+lal_binary_black_hole_with_amplitude_phase_modification_7_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=7)
+lal_binary_black_hole_with_amplitude_phase_modification_8_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=8)
+lal_binary_black_hole_with_amplitude_phase_modification_9_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=9)
+lal_binary_black_hole_with_amplitude_phase_modification_10_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=10)
+lal_binary_black_hole_with_amplitude_phase_modification_11_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=11)
+lal_binary_black_hole_with_amplitude_phase_modification_12_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=12)
+lal_binary_black_hole_with_amplitude_phase_modification_13_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=13)
+lal_binary_black_hole_with_amplitude_phase_modification_14_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=14)
+lal_binary_black_hole_with_amplitude_phase_modification_15_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=15)
+lal_binary_black_hole_with_amplitude_phase_modification_16_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=16)
+lal_binary_black_hole_with_amplitude_phase_modification_17_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=17)
+lal_binary_black_hole_with_amplitude_phase_modification_18_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=18)
+lal_binary_black_hole_with_amplitude_phase_modification_19_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=19)
+lal_binary_black_hole_with_amplitude_phase_modification_20_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=20)
+
+
+# -- Custom conversion function
+from bilby.gw.conversion import convert_to_lal_binary_black_hole_parameters
+
+def convert_to_lal_binary_black_hole_parameters_wferrors(parameters):
+    delta_params = {}
+
+    if "delta_amplitude" in parameters:
+        # This particular if-check is important, do not replace with delta_phase
+        # (bilby has its own delta_phase parameter)
+        parameters.pop("delta_amplitude")
+        delta_params["delta_amplitude"] = 0.0
+        parameters.pop("delta_phase")
+        delta_params["delta_phase"] = 0.0
+    else:
+        for param in list(parameters.keys()):
+            if param.startswith("wferror_"):
+                parameters.pop(param)
+                delta_params[param] = 0.0
+
+    base_params = convert_to_lal_binary_black_hole_parameters(parameters)
+
+    print(f"{delta_params = }")
+    # print(f"{base_params[0] | delta_params = }")
+
+    return base_params[0] | delta_params, base_params[1].append(delta_params.keys())
