@@ -1,21 +1,31 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=61", "setuptools_scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
-# name = "bilby-wferrors-plugin"
 name = "bilby_wferrors_plugin"
-version = "0.1.0"
+authors = [
+    { name = "Max Melching", email = "mmelchin@caltech.edu" },
+    { name = "Harsh Narola", email = "hnarola@stbc-i3.nikhef.nl" },
+    { name = "Sumit Kumar", email = "sum33it@gmail.com" },
+]
+
 requires-python = ">=3.9"
+
 dependencies = [
     "bilby",
     "numpy",
     "scipy",
 ]
 
-# [tool.setuptools]
-# py-modules = ["wferrors"]
+# dynamic properties set by tools
+dynamic = ['version']
 
 [tool.setuptools.packages.find]
-# where = ["."]
-where = ["bilby_wferrors_plugin"]
+where = ["src"]
+
+[tool.setuptools_scm]
+write_to = 'src/bilby_wferrors_plugin/_version.py'
+version_scheme = 'no-guess-dev'
+local_scheme = 'dirty-tag'
+fallback_version = '0.0.0'  # what is done if no version found; should be mainly relevant for CI when no tags are present
