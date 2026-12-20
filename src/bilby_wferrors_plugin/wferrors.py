@@ -74,6 +74,9 @@ class WFErrorModifierFD:
             raise ValueError("error_in_phase must be 'relative' or 'absolute'")
         self.error_in_phase = err
 
+        # Separate errors for plus and cross polarization (``_plus``/``_cross`` parameters)
+        self.two_pol = config.get("two_polarizations", False)
+
         # Select modification type
         modtype = config["modification_type"]
 
@@ -156,26 +159,27 @@ class WFErrorModifierFD:
     # ---------------------------------------------------------
     # Initialization blocks for each modification model
     # ---------------------------------------------------------
+    def _suffixes(self):
+        return ("_plus", "_cross") if self.two_pol else ("", "")
+
     def _init_cubic_spline(self):
         cfg = self.cfg
         self.modtype = "cubic_spline"
 
         wf_nodal_points = cfg["nodal_points"]
-        da = cfg["delta_amplitude"]
-        dp = cfg["delta_phase"]
-
-        #self.delta_amplitude = self._make_zero_extended_tapered_spline(wf_nodal_points, da)
-        #self.delta_phase = self._make_zero_extended_tapered_spline(wf_nodal_points, dp)
-
-        self.delta_amplitude = make_tapered_spline(wf_nodal_points, da)
-        self.delta_phase = make_tapered_spline(wf_nodal_points, dp)
+        self.delta_amplitude = [
+            make_tapered_spline(wf_nodal_points, cfg[f"delta_amplitude{s}"]) for s in self._suffixes()
+        ]
+        self.delta_phase = [
+            make_tapered_spline(wf_nodal_points, cfg[f"delta_phase{s}"]) for s in self._suffixes()
+        ]
 
     def _init_constant_shift(self):
         cfg = self.cfg
         self.modtype = "constant_shift"
 
-        self.delta_amplitude = float(cfg["delta_amplitude"])
-        self.delta_phase = float(cfg["delta_phase"])
+        self.delta_amplitude = [float(cfg[f"delta_amplitude{s}"]) for s in self._suffixes()]
+        self.delta_phase = [float(cfg[f"delta_phase{s}"]) for s in self._suffixes()]
 
     def _init_cubic_spline_nodes(self):
         cfg = self.cfg
@@ -188,15 +192,14 @@ class WFErrorModifierFD:
         # Log-spaced nodes
         wf_nodal_points = np.logspace(np.log10(f_lo), np.log10(f_hi), n)
 
-        # Collect amplitude and phase arrays
-        da = np.array([cfg[f"wferror_amplitude_{i}"] for i in range(n)])
-        dp = np.array([cfg[f"wferror_phase_{i}"] for i in range(n)])
-
-        #self.delta_amplitude = self._make_zero_extended_tapered_spline(wf_nodal_points, da)
-        #self.delta_phase = self._make_zero_extended_tapered_spline(wf_nodal_points, dp)
-
-        self.delta_amplitude = make_tapered_spline(wf_nodal_points, da)
-        self.delta_phase = make_tapered_spline(wf_nodal_points, dp)
+        self.delta_amplitude = [
+            make_tapered_spline(wf_nodal_points, [cfg[f"wferror_amplitude{s}_{i}"] for i in range(n)])
+            for s in self._suffixes()
+        ]
+        self.delta_phase = [
+            make_tapered_spline(wf_nodal_points, [cfg[f"wferror_phase{s}_{i}"] for i in range(n)])
+            for s in self._suffixes()
+        ]
 
     # ---------------------------------------------------------
     # Core method: Apply the modification to hp, hc
@@ -217,23 +220,12 @@ class WFErrorModifierFD:
         """
 
         if self.modtype == "constant_shift":
-            da_p = self.delta_amplitude
-            da_c = self.delta_amplitude
-
-            dphi_p = self.delta_phase
-            dphi_c = self.delta_phase
+            da_p, da_c = self.delta_amplitude
+            dphi_p, dphi_c = self.delta_phase
         else:  # spline types
-            # Ensure returned arrays align with FrequencySeries length
-            freqs_p = freqs_c = self.frequency_array
-
-            # TODO: what is bilby name for sample_frequencies?
-            # -> alternatively: give frequency_array as input to apply()
-
-            da_p = self.delta_amplitude(freqs_p)
-            da_c = self.delta_amplitude(freqs_c)
-
-            dphi_p = self.delta_phase(freqs_p)
-            dphi_c = self.delta_phase(freqs_c)
+            freqs = self.frequency_array
+            da_p, da_c = (spline(freqs) for spline in self.delta_amplitude)
+            dphi_p, dphi_c = (spline(freqs) for spline in self.delta_phase)
 
         if self.error_in_phase == "relative":
             dphi_p *= np.unwrap(np.angle(hp))
@@ -324,9 +316,8 @@ def _gwsignal_black_hole_with_amplitude_phase_modification_base(
     # Parsing kwargs to extract WFErrorModifierFD parameters
     modifier_kwargs = {}
     for key in list(kwargs.keys()):
-        if key.startswith("wferror_") or key in [
-            "delta_amplitude",
-            "delta_phase",
+        if key.startswith(("wferror_", "delta_amplitude", "delta_phase")) or key in [
+            "two_polarizations",
             "modification_type",
             "error_in_phase",
             # "frequency_array",
@@ -438,9 +429,8 @@ def _base_lal_binary_black_hole_with_amplitude_phase_modification(
     # Parsing kwargs to extract WFErrorModifierFD parameters
     modifier_kwargs = {}
     for key in list(kwargs.keys()):
-        if key.startswith("wferror_") or key in [
-            "delta_amplitude",
-            "delta_phase",
+        if key.startswith(("wferror_", "delta_amplitude", "delta_phase")) or key in [
+            "two_polarizations",
             "modification_type",
             "error_in_phase",
             # "frequency_array",
@@ -471,12 +461,14 @@ def _base_lal_binary_black_hole_with_amplitude_phase_modification(
     return modifier.apply(h["plus"], h["cross"])
 
 
-def _make_nodal_waveform(base_fn, n_nodes):
-    node_params = [f"wferror_amplitude_{i}" for i in range(n_nodes)]
-    node_params += [f"wferror_phase_{i}" for i in range(n_nodes)]
+def _make_nodal_waveform(base_fn, n_nodes, two_polarizations=False):
+    suffixes = ("_plus", "_cross") if two_polarizations else ("",)
+    node_params = [f"wferror_{q}{s}_{i}" for s in suffixes for q in ("amplitude", "phase") for i in range(n_nodes)]
     sig = r"{" + ", ".join(f"\"{p}\": {p}" for p in node_params) + r"}"
+    if two_polarizations:
+        sig = sig[:-1] + ', "two_polarizations": True}'
     collect = f"{', '.join(node_params)}"
-    func_name = f"_nodal_waveform_{n_nodes}_nodes"
+    func_name = f"_nodal_waveform_{n_nodes}_nodes" + ("_2p" if two_polarizations else "")
 
     code = f"""
 def {func_name}(frequency_array, mass_1, mass_2, luminosity_distance,
@@ -530,28 +522,60 @@ lal_binary_black_hole_with_amplitude_phase_modification_19_nodes = _make_nodal_w
 lal_binary_black_hole_with_amplitude_phase_modification_20_nodes = _make_nodal_waveform(_base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=20)
 
 
+# -- LAL, separate errors for plus and cross polarization
+def lal_binary_black_hole_with_amplitude_phase_modification_single_delta_2p(
+        frequency_array, mass_1, mass_2, luminosity_distance, a_1, tilt_1,
+        phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
+        delta_phase_plus, delta_amplitude_plus, delta_phase_cross, delta_amplitude_cross, **kwargs,
+    ):
+    return _base_lal_binary_black_hole_with_amplitude_phase_modification(
+        frequency_array, mass_1, mass_2, luminosity_distance, a_1, tilt_1,
+        phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
+        delta_phase_plus=delta_phase_plus, delta_amplitude_plus=delta_amplitude_plus,
+        delta_phase_cross=delta_phase_cross, delta_amplitude_cross=delta_amplitude_cross,
+        two_polarizations=True, **kwargs)
+
+for _n in range(1, 21):
+    globals()[f"lal_binary_black_hole_with_amplitude_phase_modification_{_n}_nodes_2p"] = _make_nodal_waveform(
+        _base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=_n, two_polarizations=True)
+
+
 # -- Custom conversion function
 from bilby.gw.conversion import convert_to_lal_binary_black_hole_parameters
 
 def convert_to_lal_binary_black_hole_parameters_wferrors(parameters):
-    delta_params = {}
+    """
+    Converts to lal BBH parameters, passing waveform error parameters through unchanged.
 
-    if "delta_amplitude" in parameters:
-        # This particular if-check is important, do not replace with delta_phase
-        # (bilby has its own delta_phase parameter)
-        parameters.pop("delta_amplitude")
-        delta_params["delta_amplitude"] = 0.0
-        parameters.pop("delta_phase")
-        delta_params["delta_phase"] = 0.0
-    else:
-        for param in list(parameters.keys()):
-            if param.startswith("wferror_"):
-                parameters.pop(param)
-                delta_params[param] = 0.0
+    Needed because bilby's conversion treats ``delta_phase`` as its own phase
+    reparametrization, i.e. it would overwrite ``phase``.
+    """
+    parameters = parameters.copy()
+    wferror_params = {
+        key: parameters.pop(key)
+        for key in list(parameters)
+        if key.startswith(("wferror_", "delta_amplitude", "delta_phase"))
+    }
+    converted_parameters, added_keys = convert_to_lal_binary_black_hole_parameters(parameters)
+    for key, value in wferror_params.items():
+        converted_parameters[key] = value
+    return converted_parameters, added_keys
 
-    base_params = convert_to_lal_binary_black_hole_parameters(parameters)
 
-    print(f"{delta_params = }")
-    # print(f"{base_params[0] | delta_params = }")
+from bilby.gw.conversion import _generate_all_cbc_parameters
 
-    return base_params[0] | delta_params, base_params[1].append(delta_params.keys())
+def generate_all_bbh_parameters_wferrors(sample, likelihood=None, priors=None, npool=1):
+    """
+    Same as bilby's ``generate_all_bbh_parameters``, but using
+    ``convert_to_lal_binary_black_hole_parameters_wferrors``.
+
+    Needed for posterior post-processing (e.g. bilby_pipe's generation-function),
+    where bilby's default would overwrite ``phase`` if ``delta_phase`` is sampled.
+    """
+    waveform_defaults = {
+        'reference_frequency': 50.0, 'waveform_approximant': 'IMRPhenomPv2',
+        'minimum_frequency': 20.0}
+    return _generate_all_cbc_parameters(
+        sample, defaults=waveform_defaults,
+        base_conversion=convert_to_lal_binary_black_hole_parameters_wferrors,
+        likelihood=likelihood, priors=priors, npool=npool)
