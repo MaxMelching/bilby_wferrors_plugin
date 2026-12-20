@@ -422,11 +422,9 @@ def _base_lal_binary_black_hole_with_amplitude_phase_modification(
         minimum_frequency=20.0, maximum_frequency=frequency_array[-1],
         catch_waveform_errors=False, pn_spin_order=-1, pn_tidal_order=-1,
         pn_phase_order=-1, pn_amplitude_order=0)
-    waveform_kwargs.update(kwargs)
 
-    # TODO: filter WF args as well here? To avoid "unused kwargs" warning?
-
-    # Parsing kwargs to extract WFErrorModifierFD parameters
+    # Parsing kwargs to extract WFErrorModifierFD parameters; only the rest is
+    # passed to the waveform (avoids bilby's "Unused waveform_kwargs" warning)
     modifier_kwargs = {}
     for key in list(kwargs.keys()):
         if key.startswith(("wferror_", "delta_amplitude", "delta_phase")) or key in [
