@@ -185,7 +185,7 @@ class WFErrorModifierFD:
         cfg = self.cfg
         self.modtype = "cubic_spline_nodes"
 
-        f_lo = cfg["minimum_frequency"]
+        f_lo = cfg.get("minimum_frequency_wferror", cfg["minimum_frequency"])
         f_hi = cfg["maximum_frequency_wferror"]
         n = int(cfg["n_nodes_wferror"])
 
@@ -322,6 +322,7 @@ def _gwsignal_black_hole_with_amplitude_phase_modification_base(
             "error_in_phase",
             # "frequency_array",
             # "minimum_frequency",
+            "minimum_frequency_wferror",
             "maximum_frequency_wferror",
             "n_nodes_wferror",
             "nodal_points",
@@ -433,6 +434,7 @@ def _base_lal_binary_black_hole_with_amplitude_phase_modification(
             "error_in_phase",
             # "frequency_array",
             # "minimum_frequency",
+            "minimum_frequency_wferror",
             "maximum_frequency_wferror",
             "n_nodes_wferror",
             "nodal_points",
