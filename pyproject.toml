@@ -27,7 +27,7 @@ classifiers = [
 requires-python = ">=3.11"
 
 dependencies = [
-    "bilby[gw]>=2.2",  # First release with gwsignal_binary_black_hole; tested with bilby main
+    "bilby[gw]>=2.2",  # First release with gwsignal_binary_black_hole; tested with 2.2.2.1 and main
     "numpy",
     "scipy",
 ]
