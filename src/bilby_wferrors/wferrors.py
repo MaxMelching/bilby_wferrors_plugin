@@ -250,22 +250,35 @@ _base_gwsignal_binary_black_hole_wferrors = partial(
     _base_binary_black_hole_wferrors, gwsignal_binary_black_hole)
 
 
-def _make_waveform(name, base_fn, wferror_params, two_polarizations):
+def _with_fixed(kwargs, fixed):
+    """
+    Adds the arguments ``fixed`` by a source model to ``kwargs``. Raises if
+    ``kwargs`` has different values (e.g. from the waveform arguments), since
+    a mismatch can go unnoticed otherwise (say ``n_nodes_wferror=4`` with a
+    10 node model only uses the first 4 nodes).
+    """
+    for key, value in fixed.items():
+        if kwargs.setdefault(key, value) != value:
+            raise ValueError(f"{key}={kwargs[key]!r} does not match the source model, which uses {value!r}")
+    return kwargs
+
+
+def _make_waveform(name, base_fn, wferror_params, **fixed):
     """
     Makes the source model ``name``, i.e. ``base_fn`` with ``wferror_params``
     as explicit arguments (bilby infers the sampled parameters from the
-    signature), and adds it to this module.
+    signature) and the arguments ``fixed``, and adds it to this module.
     """
     code = f"""
 def {name}(frequency_array, mass_1, mass_2, luminosity_distance,
            a_1, tilt_1, phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
            {", ".join(wferror_params)}, **kwargs):
-    kwargs |= dict({", ".join(f"{p}={p}" for p in wferror_params)}, two_polarizations={two_polarizations})
+    kwargs |= dict({", ".join(f"{p}={p}" for p in wferror_params)})
     return base_fn(frequency_array, mass_1, mass_2, luminosity_distance,
                    a_1, tilt_1, phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
-                   **kwargs)
+                   **_with_fixed(kwargs, fixed))
 """
-    ns = {'base_fn': base_fn}
+    ns = {'base_fn': base_fn, '_with_fixed': _with_fixed, 'fixed': fixed}
     exec(code, ns)
     func = ns[name]
     # -- Some things to make pickling work
@@ -286,7 +299,9 @@ for _model, _base_fn in _BASE_FNS.items():
     for _2p in ("", "_2p"):
         _suffixes = ("_plus", "_cross") if _2p else ("",)
         _name = f"{_model}_wferrors_single_delta{_2p}"
-        _make_waveform(_name, _base_fn, [f"delta_{q}{s}" for s in _suffixes for q in ("phase", "amplitude")], bool(_2p))
+        _make_waveform(
+            _name, _base_fn, [f"delta_{q}{s}" for s in _suffixes for q in ("phase", "amplitude")],
+            two_polarizations=bool(_2p), modification_type="constant_shift")
         __all__.append(_name)
 
 # Cubic spline nodes, e.g. lal_binary_black_hole_wferrors_10_nodes_2p
@@ -304,7 +319,9 @@ def __getattr__(name):
     model, n, two_pol = match[1], int(match[2]), match[3] is not None
     suffixes = ("_plus", "_cross") if two_pol else ("",)
     wferror_params = [f"wferror_{q}{s}_{i}" for s in suffixes for q in ("amplitude", "phase") for i in range(n)]
-    return _make_waveform(name, _BASE_FNS[model], wferror_params, two_pol)
+    return _make_waveform(
+        name, _BASE_FNS[model], wferror_params,
+        two_polarizations=two_pol, modification_type="cubic_spline_nodes", n_nodes_wferror=n)
 
 
 # -- Custom conversion function
