@@ -1,11 +1,13 @@
 from functools import partial
+import re
 
 from bilby.gw.source import gwsignal_binary_black_hole, lal_binary_black_hole
 import numpy as np
 from scipy.interpolate import CubicSpline
 
 
-# Exported by the package; the generated source models are added in ``_make_waveform``
+# Exported by the package, together with the single delta models (added below);
+# the node models are made on access, see ``__getattr__``
 __all__ = [
     "make_tapered_spline",
     "WFErrorModifierFD",
@@ -269,29 +271,40 @@ def {name}(frequency_array, mass_1, mass_2, luminosity_distance,
     # -- Some things to make pickling work
     func.__module__ = __name__
     globals()[name] = func
-    __all__.append(name)
+    return func
 
 
-# Same models for LAL and gwsignal: a single constant shift and cubic spline
-# nodes, each with common or separate (_2p) errors for plus and cross polarization
-for _model, _base_fn in [
-    ("lal_binary_black_hole", _base_lal_binary_black_hole_wferrors),
-    ("gwsignal_binary_black_hole", _base_gwsignal_binary_black_hole_wferrors),
-]:
-    for _two_pol in (False, True):
-        _suffixes = ("_plus", "_cross") if _two_pol else ("",)
-        _name = f"{_model}_wferrors"
-        _2p = "_2p" if _two_pol else ""
+# Same models for LAL and gwsignal, each with common or separate (_2p) errors
+# for plus and cross polarization
+_BASE_FNS = {
+    "lal_binary_black_hole": _base_lal_binary_black_hole_wferrors,
+    "gwsignal_binary_black_hole": _base_gwsignal_binary_black_hole_wferrors,
+}
 
-        _make_waveform(
-            f"{_name}_single_delta{_2p}", _base_fn,
-            [f"delta_{q}{s}" for s in _suffixes for q in ("phase", "amplitude")], _two_pol)
+# Single constant shift
+for _model, _base_fn in _BASE_FNS.items():
+    for _2p in ("", "_2p"):
+        _suffixes = ("_plus", "_cross") if _2p else ("",)
+        _name = f"{_model}_wferrors_single_delta{_2p}"
+        _make_waveform(_name, _base_fn, [f"delta_{q}{s}" for s in _suffixes for q in ("phase", "amplitude")], bool(_2p))
+        __all__.append(_name)
 
-        for _n in [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]:
-            _make_waveform(
-                f"{_name}_{_n}_nodes{_2p}", _base_fn,
-                [f"wferror_{q}{s}_{i}" for s in _suffixes for q in ("amplitude", "phase") for i in range(_n)],
-                _two_pol)
+# Cubic spline nodes, e.g. lal_binary_black_hole_wferrors_10_nodes_2p
+_NODES_MODEL = re.compile(rf"({'|'.join(_BASE_FNS)})_wferrors_([1-9][0-9]*)_nodes(_2p)?")
+
+
+def __getattr__(name):
+    """
+    Makes the cubic spline node models on first access, for any number of
+    nodes (each needs its own signature, so we cannot make all of them).
+    """
+    match = _NODES_MODEL.fullmatch(name)
+    if match is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    model, n, two_pol = match[1], int(match[2]), match[3] is not None
+    suffixes = ("_plus", "_cross") if two_pol else ("",)
+    wferror_params = [f"wferror_{q}{s}_{i}" for s in suffixes for q in ("amplitude", "phase") for i in range(n)]
+    return _make_waveform(name, _BASE_FNS[model], wferror_params, two_pol)
 
 
 # -- Custom conversion function
