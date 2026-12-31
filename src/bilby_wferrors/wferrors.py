@@ -18,6 +18,7 @@
 from functools import partial
 import re
 
+from bilby.gw.conversion import _generate_all_cbc_parameters, convert_to_lal_binary_black_hole_parameters
 from bilby.gw.source import gwsignal_binary_black_hole, lal_binary_black_hole
 import numpy as np
 from scipy.interpolate import CubicSpline
@@ -87,7 +88,7 @@ class WFErrorModifierFD:
     Parameters
     ----------
     config : dict
-        The dictionary of parameters passed from the PyCBC waveform generator.
+        Waveform error parameters and settings, as passed to the source models.
 
     Notes
     -----
@@ -349,8 +350,6 @@ def __getattr__(name):
 
 
 # -- Custom conversion function
-from bilby.gw.conversion import convert_to_lal_binary_black_hole_parameters
-
 def convert_to_lal_binary_black_hole_parameters_wferrors(parameters):
     """
     Converts to lal BBH parameters, passing waveform error parameters through unchanged.
@@ -369,8 +368,6 @@ def convert_to_lal_binary_black_hole_parameters_wferrors(parameters):
         converted_parameters[key] = value
     return converted_parameters, added_keys
 
-
-from bilby.gw.conversion import _generate_all_cbc_parameters
 
 def generate_all_bbh_parameters_wferrors(sample, likelihood=None, priors=None, npool=1):
     """
