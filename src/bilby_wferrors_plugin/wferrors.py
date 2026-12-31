@@ -1,4 +1,6 @@
-from bilby.gw.source import gwsignal_binary_black_hole, _base_lal_cbc_fd_waveform
+from functools import partial
+
+from bilby.gw.source import gwsignal_binary_black_hole, lal_binary_black_hole
 import numpy as np
 from scipy.interpolate import CubicSpline
 
@@ -175,111 +177,55 @@ class WFErrorModifierFD:
         )
 
 
-def _gwsignal_black_hole_with_amplitude_phase_modification_base(
-        frequency_array, mass_1, mass_2, luminosity_distance, a_1, tilt_1,
+def _base_binary_black_hole_with_amplitude_phase_modification(
+        source_model, frequency_array, mass_1, mass_2, luminosity_distance, a_1, tilt_1,
         phi_12, a_2, tilt_2, phi_jl, theta_jn, phase, **kwargs):
-        # TODO: check which have to be added (apparently some function uses inspect to check which are passed from sampler)
-    """ A Binary Black Hole waveform model using GWsignal
+    """
+    Applies waveform errors to a bilby binary black hole ``source_model``.
 
     Parameters
     ==========
-    frequency_array: array_like
-        The frequencies at which we want to calculate the strain
-    mass_1: float
-        The mass of the heavier object in solar masses
-    mass_2: float
-        The mass of the lighter object in solar masses
-    luminosity_distance: float
-        The luminosity distance in megaparsec
-    a_1: float
-        Dimensionless primary spin magnitude
-    tilt_1: float
-        Primary tilt angle
-    phi_12: float
-        Azimuthal angle between the two component spins
-    a_2: float
-        Dimensionless secondary spin magnitude
-    tilt_2: float
-        Secondary tilt angle
-    phi_jl: float
-        Azimuthal angle between the total binary angular momentum and the
-        orbital angular momentum
-    theta_jn: float
-        Angle between the total binary angular momentum and the line of sight
-    phase: float
-        The phase at reference frequency or peak amplitude (depends on waveform)
+    source_model: callable
+        bilby source model generating the baseline waveform, e.g.
+        ``lal_binary_black_hole`` or ``gwsignal_binary_black_hole``.
+    frequency_array, mass_1, ..., phase:
+        As in ``source_model``.
     kwargs: dict
-        Optional keyword arguments
-        Supported arguments:
-
-        - waveform_approximant
-        - reference_frequency
-        - minimum_frequency
-        - maximum_frequency
-        - catch_waveform_errors
-        - pn_spin_order
-        - pn_tidal_order
-        - pn_phase_order
-        - pn_amplitude_order
-        - mode_array:
-          Activate a specific mode array and evaluate the model using those
-          modes only.  e.g. waveform_arguments =
-          dict(waveform_approximant='IMRPhenomHM', mode_array=[[2,2],[2,-2])
-          returns the 22 and 2-2 modes only of IMRPhenomHM.  You can only
-          specify modes that are included in that particular model.  e.g.
-          waveform_arguments = dict(waveform_approximant='IMRPhenomHM',
-          mode_array=[[2,2],[2,-2],[5,5],[5,-5]]) is not allowed because the
-          55 modes are not included in this model.  Be aware that some models
-          only take positive modes and return the positive and the negative
-          mode together, while others need to call both.  e.g.
-          waveform_arguments = dict(waveform_approximant='IMRPhenomHM',
-          mode_array=[[2,2],[4,-4]]) returns the 22 and 2-2 of IMRPhenomHM.
-          However, waveform_arguments =
-          dict(waveform_approximant='IMRPhenomXHM', mode_array=[[2,2],[4,-4]])
-          returns the 22 and 4-4 of IMRPhenomXHM.
-        - lal_waveform_dictionary:
-          A dictionary (lal.Dict) of arguments passed to the lalsimulation
-          waveform generator. The arguments are specific to the waveform used.
+        Waveform error parameters (``wferror_*``, ``delta_amplitude*``,
+        ``delta_phase*``) and settings of ``WFErrorModifierFD``. Everything
+        else is passed on to ``source_model`` (see its docstring for the
+        supported arguments).
 
     Returns
     =======
-    dict: A dictionary with the plus and cross polarisation strain modes
+    dict: A dictionary with the modified plus and cross polarisation strain modes
     """
-    waveform_kwargs = dict(
-        waveform_approximant='IMRPhenomPv2', reference_frequency=50.0,
-        minimum_frequency=20.0, maximum_frequency=frequency_array[-1],
-        catch_waveform_errors=False, pn_spin_order=-1, pn_tidal_order=-1,
-        pn_phase_order=-1, pn_amplitude_order=0)
-
-    # Parsing kwargs to extract WFErrorModifierFD parameters
+    # Only the rest is passed to the waveform (avoids bilby's "Unused
+    # waveform_kwargs" warning)
     modifier_kwargs = {}
     for key in list(kwargs.keys()):
         if key.startswith(("wferror_", "delta_amplitude", "delta_phase")) or key in [
             "two_polarizations",
             "modification_type",
             "error_in_phase",
-            # "frequency_array",
-            # "minimum_frequency",
             "minimum_frequency_wferror",
             "maximum_frequency_wferror",
             "n_nodes_wferror",
             "nodal_points",
         ]:
             modifier_kwargs[key] = kwargs.pop(key)
-        else:
-            waveform_kwargs[key] = kwargs.pop(key)
 
     modifier_kwargs["frequency_array"] = frequency_array
-    modifier_kwargs["minimum_frequency"] = waveform_kwargs["minimum_frequency"]
+    modifier_kwargs["minimum_frequency"] = kwargs.get("minimum_frequency", 20.0)  # bilby's default
 
-    h = gwsignal_binary_black_hole(
+    h = source_model(
         frequency_array=frequency_array, mass_1=mass_1, mass_2=mass_2,
         luminosity_distance=luminosity_distance, theta_jn=theta_jn, phase=phase,
         a_1=a_1, a_2=a_2, tilt_1=tilt_1, tilt_2=tilt_2, phi_12=phi_12,
-        phi_jl=phi_jl, **waveform_kwargs)
+        phi_jl=phi_jl, **kwargs)
 
     if h is None:
-        # Error during WF generation, but catch_waveform_errors=False
+        # Error during WF generation, caught because catch_waveform_errors=True
         return None
 
     modifier = WFErrorModifierFD(modifier_kwargs)
@@ -287,177 +233,55 @@ def _gwsignal_black_hole_with_amplitude_phase_modification_base(
     return modifier.apply(h["plus"], h["cross"])
 
 
-def _base_lal_binary_black_hole_with_amplitude_phase_modification(
-        frequency_array, mass_1, mass_2, luminosity_distance, a_1, tilt_1,
-        phi_12, a_2, tilt_2, phi_jl, theta_jn, phase, **kwargs):
-    """ A Binary Black Hole waveform model using lalsimulation
+_base_lal_binary_black_hole_with_amplitude_phase_modification = partial(
+    _base_binary_black_hole_with_amplitude_phase_modification, lal_binary_black_hole)
+_base_gwsignal_binary_black_hole_with_amplitude_phase_modification = partial(
+    _base_binary_black_hole_with_amplitude_phase_modification, gwsignal_binary_black_hole)
 
-    Parameters
-    ==========
-    frequency_array: array_like
-        The frequencies at which we want to calculate the strain
-    mass_1: float
-        The mass of the heavier object in solar masses
-    mass_2: float
-        The mass of the lighter object in solar masses
-    luminosity_distance: float
-        The luminosity distance in megaparsec
-    a_1: float
-        Dimensionless primary spin magnitude
-    tilt_1: float
-        Primary tilt angle
-    phi_12: float
-        Azimuthal angle between the two component spins
-    a_2: float
-        Dimensionless secondary spin magnitude
-    tilt_2: float
-        Secondary tilt angle
-    phi_jl: float
-        Azimuthal angle between the total binary angular momentum and the
-        orbital angular momentum
-    theta_jn: float
-        Angle between the total binary angular momentum and the line of sight
-    phase: float
-        The phase at reference frequency or peak amplitude (depends on waveform)
-    kwargs: dict
-        Optional keyword arguments
-        Supported arguments:
 
-        - waveform_approximant
-        - reference_frequency
-        - minimum_frequency
-        - maximum_frequency
-        - catch_waveform_errors
-        - pn_spin_order
-        - pn_tidal_order
-        - pn_phase_order
-        - pn_amplitude_order
-        - mode_array:
-          Activate a specific mode array and evaluate the model using those
-          modes only.  e.g. waveform_arguments =
-          dict(waveform_approximant='IMRPhenomHM', mode_array=[[2,2],[2,-2])
-          returns the 22 and 2-2 modes only of IMRPhenomHM.  You can only
-          specify modes that are included in that particular model.  e.g.
-          waveform_arguments = dict(waveform_approximant='IMRPhenomHM',
-          mode_array=[[2,2],[2,-2],[5,5],[5,-5]]) is not allowed because the
-          55 modes are not included in this model.  Be aware that some models
-          only take positive modes and return the positive and the negative
-          mode together, while others need to call both.  e.g.
-          waveform_arguments = dict(waveform_approximant='IMRPhenomHM',
-          mode_array=[[2,2],[4,-4]]) returns the 22 and 2-2 of IMRPhenomHM.
-          However, waveform_arguments =
-          dict(waveform_approximant='IMRPhenomXHM', mode_array=[[2,2],[4,-4]])
-          returns the 22 and 4-4 of IMRPhenomXHM.
-        - lal_waveform_dictionary:
-          A dictionary (lal.Dict) of arguments passed to the lalsimulation
-          waveform generator. The arguments are specific to the waveform used.
-
-    Returns
-    =======
-    dict: A dictionary with the plus and cross polarisation strain modes
+def _make_waveform(name, base_fn, wferror_params, two_polarizations):
     """
-    waveform_kwargs = dict(
-        waveform_approximant='IMRPhenomPv2', reference_frequency=50.0,
-        minimum_frequency=20.0, maximum_frequency=frequency_array[-1],
-        catch_waveform_errors=False, pn_spin_order=-1, pn_tidal_order=-1,
-        pn_phase_order=-1, pn_amplitude_order=0)
-
-    # Parsing kwargs to extract WFErrorModifierFD parameters; only the rest is
-    # passed to the waveform (avoids bilby's "Unused waveform_kwargs" warning)
-    modifier_kwargs = {}
-    for key in list(kwargs.keys()):
-        if key.startswith(("wferror_", "delta_amplitude", "delta_phase")) or key in [
-            "two_polarizations",
-            "modification_type",
-            "error_in_phase",
-            # "frequency_array",
-            # "minimum_frequency",
-            "minimum_frequency_wferror",
-            "maximum_frequency_wferror",
-            "n_nodes_wferror",
-            "nodal_points",
-        ]:
-            modifier_kwargs[key] = kwargs.pop(key)
-        else:
-            waveform_kwargs[key] = kwargs.pop(key)
-
-    modifier_kwargs["frequency_array"] = frequency_array
-    modifier_kwargs["minimum_frequency"] = waveform_kwargs["minimum_frequency"]
-
-    h = _base_lal_cbc_fd_waveform(
-        frequency_array=frequency_array, mass_1=mass_1, mass_2=mass_2,
-        luminosity_distance=luminosity_distance, theta_jn=theta_jn, phase=phase,
-        a_1=a_1, a_2=a_2, tilt_1=tilt_1, tilt_2=tilt_2, phi_12=phi_12,
-        phi_jl=phi_jl, **waveform_kwargs)
-
-    if h is None:
-        # Error during WF generation, but catch_waveform_errors=False
-        return None
-
-    modifier = WFErrorModifierFD(modifier_kwargs)
-
-    return modifier.apply(h["plus"], h["cross"])
-
-
-def _make_nodal_waveform(base_fn, n_nodes, two_polarizations=False):
-    suffixes = ("_plus", "_cross") if two_polarizations else ("",)
-    node_params = [f"wferror_{q}{s}_{i}" for s in suffixes for q in ("amplitude", "phase") for i in range(n_nodes)]
-    sig = r"{" + ", ".join(f"\"{p}\": {p}" for p in node_params) + r"}"
-    if two_polarizations:
-        sig = sig[:-1] + ', "two_polarizations": True}'
-    collect = f"{', '.join(node_params)}"
-    func_name = f"_nodal_waveform_{n_nodes}_nodes" + ("_2p" if two_polarizations else "")
-
+    Makes the source model ``name``, i.e. ``base_fn`` with ``wferror_params``
+    as explicit arguments (bilby infers the sampled parameters from the
+    signature), and adds it to this module.
+    """
     code = f"""
-def {func_name}(frequency_array, mass_1, mass_2, luminosity_distance,
-             a_1, tilt_1, phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
-             {collect}, **kwargs):
-    kwargs |= {sig}
+def {name}(frequency_array, mass_1, mass_2, luminosity_distance,
+           a_1, tilt_1, phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
+           {", ".join(wferror_params)}, **kwargs):
+    kwargs |= dict({", ".join(f"{p}={p}" for p in wferror_params)}, two_polarizations={two_polarizations})
     return base_fn(frequency_array, mass_1, mass_2, luminosity_distance,
                    a_1, tilt_1, phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
                    **kwargs)
 """
     ns = {'base_fn': base_fn}
     exec(code, ns)
-    func = ns[func_name]
+    func = ns[name]
     # -- Some things to make pickling work
     func.__module__ = __name__
-    func.__qualname__ = func_name
-    globals()[func_name] = func
-    return func
+    globals()[name] = func
 
 
-# -- LAL
-def lal_binary_black_hole_with_amplitude_phase_modification_single_delta(
-        frequency_array, mass_1, mass_2, luminosity_distance, a_1, tilt_1,
-        phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
-        delta_phase, delta_amplitude, **kwargs,
-    ):
-    return _base_lal_binary_black_hole_with_amplitude_phase_modification(
-        frequency_array, mass_1, mass_2, luminosity_distance, a_1, tilt_1,
-        phi_12, a_2, tilt_2, phi_jl, theta_jn, phase, delta_phase=delta_phase,
-        delta_amplitude=delta_amplitude, **kwargs)
+# Same models for LAL and gwsignal: a single constant shift and cubic spline
+# nodes, each with common or separate (_2p) errors for plus and cross polarization
+for _model, _base_fn in [
+    ("lal_binary_black_hole", _base_lal_binary_black_hole_with_amplitude_phase_modification),
+    ("gwsignal_binary_black_hole", _base_gwsignal_binary_black_hole_with_amplitude_phase_modification),
+]:
+    for _two_pol in (False, True):
+        _suffixes = ("_plus", "_cross") if _two_pol else ("",)
+        _name = f"{_model}_with_amplitude_phase_modification"
+        _2p = "_2p" if _two_pol else ""
 
+        _make_waveform(
+            f"{_name}_single_delta{_2p}", _base_fn,
+            [f"delta_{q}{s}" for s in _suffixes for q in ("phase", "amplitude")], _two_pol)
 
-# -- LAL, separate errors for plus and cross polarization
-def lal_binary_black_hole_with_amplitude_phase_modification_single_delta_2p(
-        frequency_array, mass_1, mass_2, luminosity_distance, a_1, tilt_1,
-        phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
-        delta_phase_plus, delta_amplitude_plus, delta_phase_cross, delta_amplitude_cross, **kwargs,
-    ):
-    return _base_lal_binary_black_hole_with_amplitude_phase_modification(
-        frequency_array, mass_1, mass_2, luminosity_distance, a_1, tilt_1,
-        phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
-        delta_phase_plus=delta_phase_plus, delta_amplitude_plus=delta_amplitude_plus,
-        delta_phase_cross=delta_phase_cross, delta_amplitude_cross=delta_amplitude_cross,
-        two_polarizations=True, **kwargs)
-
-for _n in [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]:
-    globals()[f"lal_binary_black_hole_with_amplitude_phase_modification_{_n}_nodes"] = _make_nodal_waveform(
-        _base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=_n, two_polarizations=False)
-
-    globals()[f"lal_binary_black_hole_with_amplitude_phase_modification_{_n}_nodes_2p"] = _make_nodal_waveform(
-        _base_lal_binary_black_hole_with_amplitude_phase_modification, n_nodes=_n, two_polarizations=True)
+        for _n in [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]:
+            _make_waveform(
+                f"{_name}_{_n}_nodes{_2p}", _base_fn,
+                [f"wferror_{q}{s}_{i}" for s in _suffixes for q in ("amplitude", "phase") for i in range(_n)],
+                _two_pol)
 
 
 # -- Custom conversion function
