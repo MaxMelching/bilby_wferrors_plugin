@@ -100,9 +100,9 @@ class WFErrorModifierFD:
         self.cfg = config
 
         # Validate error type once
-        err = config["error_in_phase"]
+        err = config.get("error_in_phase")
         if err not in ("relative", "absolute"):
-            raise ValueError("error_in_phase must be 'relative' or 'absolute'")
+            raise ValueError(f"error_in_phase must be 'relative' or 'absolute' (waveform argument), got {err!r}")
         self.error_in_phase = err
 
         # Separate errors for plus and cross polarization (``_plus``/``_cross`` parameters)

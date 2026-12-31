@@ -287,6 +287,19 @@ class TestSourceModels(unittest.TestCase):
             with self.subTest(fn=fn.__name__, **wrong), self.assertRaises(ValueError):
                 fn(frequency_array, **fn_parameters, **wrong)
 
+    def test_error_in_phase(self):
+        """Make sure a missing or wrong ``error_in_phase`` raises a clear error."""
+        parameters = dict(
+            mass_1=30.0, mass_2=30.0, luminosity_distance=400.0, a_1=0.4, tilt_1=0.2,
+            phi_12=1.0, a_2=0.8, tilt_2=2.7, phi_jl=2.9, theta_jn=0.3, phase=0.0,
+            delta_amplitude=0.1, delta_phase=0.1, waveform_approximant="IMRPhenomXPHM",
+        )
+        frequency_array = bilby.core.utils.create_frequency_series(2048, 4)
+        model = bilby_wferrors.lal_binary_black_hole_wferrors_single_delta
+        for extra in ({}, {"error_in_phase": "rel"}):
+            with self.subTest(**extra), self.assertRaisesRegex(ValueError, "error_in_phase"):
+                model(frequency_array, **parameters, **extra)
+
     def test_fixed_errors(self):
         """Make sure the plain models apply errors given entirely as waveform arguments (as from bilby_pipe)."""
         from bilby_pipe.utils import convert_string_to_dict
