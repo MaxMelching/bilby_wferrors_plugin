@@ -186,7 +186,7 @@ class WFErrorModifierFD:
         )
 
 
-def _base_binary_black_hole_with_amplitude_phase_modification(
+def _base_binary_black_hole_wferrors(
         source_model, frequency_array, mass_1, mass_2, luminosity_distance, a_1, tilt_1,
         phi_12, a_2, tilt_2, phi_jl, theta_jn, phase, **kwargs):
     """
@@ -242,10 +242,10 @@ def _base_binary_black_hole_with_amplitude_phase_modification(
     return modifier.apply(h["plus"], h["cross"])
 
 
-_base_lal_binary_black_hole_with_amplitude_phase_modification = partial(
-    _base_binary_black_hole_with_amplitude_phase_modification, lal_binary_black_hole)
-_base_gwsignal_binary_black_hole_with_amplitude_phase_modification = partial(
-    _base_binary_black_hole_with_amplitude_phase_modification, gwsignal_binary_black_hole)
+_base_lal_binary_black_hole_wferrors = partial(
+    _base_binary_black_hole_wferrors, lal_binary_black_hole)
+_base_gwsignal_binary_black_hole_wferrors = partial(
+    _base_binary_black_hole_wferrors, gwsignal_binary_black_hole)
 
 
 def _make_waveform(name, base_fn, wferror_params, two_polarizations):
@@ -275,12 +275,12 @@ def {name}(frequency_array, mass_1, mass_2, luminosity_distance,
 # Same models for LAL and gwsignal: a single constant shift and cubic spline
 # nodes, each with common or separate (_2p) errors for plus and cross polarization
 for _model, _base_fn in [
-    ("lal_binary_black_hole", _base_lal_binary_black_hole_with_amplitude_phase_modification),
-    ("gwsignal_binary_black_hole", _base_gwsignal_binary_black_hole_with_amplitude_phase_modification),
+    ("lal_binary_black_hole", _base_lal_binary_black_hole_wferrors),
+    ("gwsignal_binary_black_hole", _base_gwsignal_binary_black_hole_wferrors),
 ]:
     for _two_pol in (False, True):
         _suffixes = ("_plus", "_cross") if _two_pol else ("",)
-        _name = f"{_model}_with_amplitude_phase_modification"
+        _name = f"{_model}_wferrors"
         _2p = "_2p" if _two_pol else ""
 
         _make_waveform(
