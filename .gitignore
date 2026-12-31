@@ -1,7 +1,14 @@
-*__pycache__*
+# -- Builds etc.
+build/
+dist/
+*.egg-info/
+__pycache__/
+src/bilby_wferrors/_version.py
 
-*.vscode*
+# -- Tests and runs (bilby's default outdir)
+.pytest_cache/
+outdir*/
 
-*.egg-info
-
-*_version.py
+# -- Editors and OS
+.vscode/
+.DS_Store
