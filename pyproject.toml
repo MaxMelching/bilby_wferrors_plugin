@@ -3,7 +3,7 @@ requires = ["setuptools>=61", "setuptools_scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "bilby_wferrors_plugin"
+name = "bilby-wferrors"
 authors = [
     { name = "Max Melching", email = "mmelchin@caltech.edu" },
     { name = "Harsh Narola", email = "hnarola@stbc-i3.nikhef.nl" },
@@ -25,7 +25,7 @@ dynamic = ['version']
 where = ["src"]
 
 [tool.setuptools_scm]
-write_to = 'src/bilby_wferrors_plugin/_version.py'
+write_to = 'src/bilby_wferrors/_version.py'
 version_scheme = 'no-guess-dev'
 local_scheme = 'dirty-tag'
 fallback_version = '0.0.0'  # what is done if no version found; should be mainly relevant for CI when no tags are present
