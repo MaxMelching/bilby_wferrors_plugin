@@ -3,7 +3,8 @@
 bilby source models with waveform errors, i.e. errors in amplitude and phase of
 a waveform model. We modify each polarization as $h \to h \, (1 + \delta A) \, e^{i \delta\Phi}$,
 where $\delta A$ and $\delta\Phi$ are either constant or cubic splines in
-frequency. The parametrizations are described in
+frequency. The phase error is either absolute (as above) or relative to the
+phase $\Phi$ of the waveform, i.e. $e^{i \, \delta\Phi \, \Phi}$. The parametrizations are described in
 [arXiv:2502.17400](https://arxiv.org/abs/2502.17400). The same is available for
 PyCBC in [pycbc_wferrors_plugin](https://github.com/gwastro/pycbc_wferrors_plugin).
 
@@ -34,7 +35,7 @@ wferror_phase_0 = Gaussian(mu=0, sigma=0.1)
 ```
 The conversion and generation functions are needed since bilby treats
 `delta_phase` as a reparametrization of `phase` (i.e. it would overwrite
-`phase`). Further examples are in the [examples](examples) folder.
+`phase`).
 
 ## Models
 
@@ -59,12 +60,9 @@ model's signature, each `n` needs its own function; we make them on first
 access (e.g. by bilby_pipe or when unpickling). Hence, they do not show up in
 `dir(bilby_wferrors)` or in tab completion.
 
-bilby's gwsignal interface currently only supports `SEOBNRv5HM` and
-`SEOBNRv5PHM` (and `IMRPhenomXPHM`, for testing).
-
 ## Waveform arguments
 
-- `error_in_phase`: `absolute` (`delta_phase` is the phase error in rad) or
+- `error_in_phase` (required): `absolute` (`delta_phase` is the phase error in rad) or
   `relative` (the phase error is `delta_phase` times the phase of the
   waveform).
 - `minimum_frequency_wferror`, `maximum_frequency_wferror`: frequencies of the
