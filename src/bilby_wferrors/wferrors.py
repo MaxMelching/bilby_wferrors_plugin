@@ -272,7 +272,7 @@ def _make_waveform(name, base_fn, wferror_params, **fixed):
     code = f"""
 def {name}(frequency_array, mass_1, mass_2, luminosity_distance,
            a_1, tilt_1, phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
-           {", ".join(wferror_params)}, **kwargs):
+           {"".join(f"{p}, " for p in wferror_params)}**kwargs):
     kwargs |= dict({", ".join(f"{p}={p}" for p in wferror_params)})
     return base_fn(frequency_array, mass_1, mass_2, luminosity_distance,
                    a_1, tilt_1, phi_12, a_2, tilt_2, phi_jl, theta_jn, phase,
@@ -293,6 +293,13 @@ _BASE_FNS = {
     "lal_binary_black_hole": _base_lal_binary_black_hole_wferrors,
     "gwsignal_binary_black_hole": _base_gwsignal_binary_black_hole_wferrors,
 }
+
+# No sampled errors, i.e. everything (e.g. nodal_points and arrays of errors for
+# cubic_spline) comes from the waveform arguments; for fixed errors, like pycbc's
+# wferrors with static params
+for _model, _base_fn in _BASE_FNS.items():
+    _make_waveform(f"{_model}_wferrors", _base_fn, [])
+    __all__.append(f"{_model}_wferrors")
 
 # Single constant shift
 for _model, _base_fn in _BASE_FNS.items():
