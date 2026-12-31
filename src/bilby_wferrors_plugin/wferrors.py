@@ -5,6 +5,15 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 
 
+# Exported by the package; the generated source models are added in ``_make_waveform``
+__all__ = [
+    "make_tapered_spline",
+    "WFErrorModifierFD",
+    "convert_to_lal_binary_black_hole_parameters_wferrors",
+    "generate_all_bbh_parameters_wferrors",
+]
+
+
 # =========================================================
 # Helper: smooth taper function
 # =========================================================
@@ -260,6 +269,7 @@ def {name}(frequency_array, mass_1, mass_2, luminosity_distance,
     # -- Some things to make pickling work
     func.__module__ = __name__
     globals()[name] = func
+    __all__.append(name)
 
 
 # Same models for LAL and gwsignal: a single constant shift and cubic spline
