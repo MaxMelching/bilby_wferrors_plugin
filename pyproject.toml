@@ -1,11 +1,13 @@
 [build-system]
-requires = ["setuptools>=64", "setuptools_scm>=8"]
+requires = ["setuptools>=77", "setuptools_scm>=8"]  # 77 for license and license-files
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "bilby-wferrors"
 description = "bilby source models with waveform errors in amplitude and phase"
 readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 authors = [
     { name = "Max Melching", email = "mmelchin@caltech.edu" },
     { name = "Harsh Narola", email = "hnarola@stbc-i3.nikhef.nl" },
