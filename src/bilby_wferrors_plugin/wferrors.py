@@ -94,68 +94,6 @@ class WFErrorModifierFD:
 
         self.frequency_array = config.get("frequency_array", None)
 
-    # ======================================================================
-    # Smooth Tapered Spline Constructor
-    # ======================================================================
-
-    def _make_zero_extended_tapered_spline(self, x, y, taper_fraction=0.05):
-        """
-        Build a cubic spline that:
-          - interpolates data inside [x0, xN]
-          - applies a smooth cosine taper to 0 outside
-          - is exactly zero beyond the taper region
-
-        taper_fraction : float
-            Fraction of the x-range used as taper width.
-        """
-        x0, xN = float(x[0]), float(x[-1])
-        L = xN - x0
-        eps = taper_fraction * L    # width of taper region
-
-        # Extended nodes for cubic spline stability and smoothness
-        x_ext = np.concatenate(([x0 - eps], x, [xN + eps]))
-        y_ext = np.concatenate(([0.0], y, [0.0]))
-
-        # Cubic spline with clamped derivatives at the boundaries
-        cs = CubicSpline(x_ext, y_ext, bc_type=((1, 0.0), (1, 0.0)))
-
-        # ---------- Taper window ----------
-        def taper_window(f):
-            f = np.asarray(f, dtype=float)
-            w = np.ones_like(f)
-
-            # Left taper (x0−eps → x0)
-            left = (f >= x0 - eps) & (f < x0)
-            if np.any(left):
-                u = (f[left] - (x0 - eps)) / eps
-                w[left] = 0.5 * (1 - np.cos(np.pi * u))
-
-            # Right taper (xN → xN+eps)
-            right = (f > xN) & (f <= xN + eps)
-            if np.any(right):
-                u = ((xN + eps) - f[right]) / eps
-                w[right] = 0.5 * (1 - np.cos(np.pi * u))
-
-            # Zero outside taper region
-            w[f < (x0 - eps)] = 0.0
-            w[f > (xN + eps)] = 0.0
-
-            return w
-
-        # ---------- Callable spline with taper ----------
-        def spline_callable(freqs):
-            arr = np.asarray(freqs, dtype=float)
-
-            # raw cubic spline
-            vals = cs(arr)
-
-            # apply smooth taper
-            vals *= taper_window(arr)
-
-            return vals
-
-        return spline_callable
-
     # ---------------------------------------------------------
     # Initialization blocks for each modification model
     # ---------------------------------------------------------
