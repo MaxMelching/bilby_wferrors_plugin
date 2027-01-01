@@ -1,5 +1,11 @@
 # bilby_wferrors
 
+[![tests](https://github.com/MaxMelching/bilby_wferrors_plugin/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/MaxMelching/bilby_wferrors_plugin/actions/workflows/tests.yml)
+[![PyPI](https://img.shields.io/pypi/v/bilby-wferrors)](https://pypi.org/project/bilby-wferrors/)
+[![Python versions](https://img.shields.io/pypi/pyversions/bilby-wferrors)](https://pypi.org/project/bilby-wferrors/)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](https://github.com/MaxMelching/bilby_wferrors_plugin/blob/main/LICENSE)
+[![arXiv](https://img.shields.io/badge/arXiv-2502.17400-b31b1b)](https://arxiv.org/abs/2502.17400)
+
 bilby source models with waveform errors, i.e. errors in amplitude and phase of
 a waveform model. We modify each polarization as $h \to h \, (1 + \delta A) \, e^{i \delta\Phi}$,
 where $\delta A$ and $\delta\Phi$ are either constant or cubic splines in
